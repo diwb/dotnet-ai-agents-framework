@@ -1,0 +1,5 @@
+[
+  { "id": "quickstart-answer", "expected": "42", "actual": "42" },
+  { "id": "forbidden-tool-absent", "expected": "none", "actual": "none" },
+  { "id": "handoff-sequence", "expected": "planner>researcher>reviewer>synthesizer", "actual": "planner>researcher>reviewer>synthesizer" }
+]

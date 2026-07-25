@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AgentFramework.Providers.Ollama</PackageId>
+    <Description>Local Ollama adapter for AgentFramework.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AgentFramework.Abstractions\AgentFramework.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>
