@@ -1,0 +1,3 @@
+[
+  { "id": "intentional-regression", "evaluator": "equals", "expected": "expected", "actual": "regressed" }
+]

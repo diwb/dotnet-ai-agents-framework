@@ -1,14 +1,20 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AgentFramework.Benchmarks/AgentFramework.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AgentFramework.Samples.Console/AgentFramework.Samples.Console.csproj" />
+    <Project Path="samples/AgentFramework.Samples.OpenAI/AgentFramework.Samples.OpenAI.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/AgentFramework.Abstractions/AgentFramework.Abstractions.csproj" />
     <Project Path="src/AgentFramework.Core/AgentFramework.Core.csproj" />
     <Project Path="src/AgentFramework.Providers.Deterministic/AgentFramework.Providers.Deterministic.csproj" />
     <Project Path="src/AgentFramework.Providers.Ollama/AgentFramework.Providers.Ollama.csproj" />
+    <Project Path="src/AgentFramework.Providers.OpenAI/AgentFramework.Providers.OpenAI.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AgentFramework.ProviderTests/AgentFramework.ProviderTests.csproj" />
     <Project Path="tests/AgentFramework.Tests/AgentFramework.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

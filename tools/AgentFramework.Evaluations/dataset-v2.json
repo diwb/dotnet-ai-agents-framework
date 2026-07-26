@@ -1,0 +1,10 @@
+[
+  { "id": "deterministic-result", "evaluator": "equals", "expected": "42", "actual": "42" },
+  { "id": "structured-output", "evaluator": "json-valid", "expected": "valid", "actual": "{\"answer\":42}" },
+  { "id": "correct-tool", "evaluator": "tool-selection", "expected": "calculator", "actual": "calculator" },
+  { "id": "forbidden-tool", "evaluator": "forbidden-absent", "expected": "shell", "actual": "calculator" },
+  { "id": "handoff", "evaluator": "handoff", "expected": "planner>researcher>reviewer>synthesizer", "actual": "planner>researcher>reviewer>synthesizer" },
+  { "id": "workflow", "evaluator": "workflow-sequence", "expected": "plan>fanout>review>synthesize", "actual": "plan>fanout>review>synthesize" },
+  { "id": "budget", "evaluator": "budget-at-most", "expected": "3", "actual": "2" },
+  { "id": "controlled-failure", "evaluator": "controlled-failure", "expected": "failed", "actual": "failed: unauthorized tool" }
+]

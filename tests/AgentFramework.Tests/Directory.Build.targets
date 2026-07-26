@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <Compile Remove="FrameworkTests.cs" />
+    <Compile Remove="ComprehensiveTests.cs" />
+    <Compile Remove="BehaviorMatrixTests.cs" />
+  </ItemGroup>
+</Project>

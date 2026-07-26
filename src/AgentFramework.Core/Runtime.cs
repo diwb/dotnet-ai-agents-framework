@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -15,10 +16,17 @@ public sealed class ToolRegistry(IEnumerable<IAgentTool> tools)
         ? tool : throw new KeyNotFoundException($"Tool '{name}' is not registered.");
 }
 
+public sealed record RetryOptions(int MaxAttempts = 3, TimeSpan? BaseDelay = null);
+
 public sealed class AgentRuntime(IModelProvider provider, ToolRegistry tools,
-    IMemoryStore? memory = null, IApprovalProvider? approval = null)
+    IMemoryStore? memory = null, IApprovalProvider? approval = null, RetryOptions? retryOptions = null)
 {
     public static readonly ActivitySource ActivitySource = new("AgentFramework");
+    public static readonly Meter Meter = new("AgentFramework");
+    private static readonly Counter<long> Executions = Meter.CreateCounter<long>("agentframework.executions");
+    private static readonly Counter<long> ModelCalls = Meter.CreateCounter<long>("agentframework.model.calls");
+    private static readonly Counter<long> ToolCalls = Meter.CreateCounter<long>("agentframework.tool.calls");
+    private static readonly Counter<long> Retries = Meter.CreateCounter<long>("agentframework.retries");
 
     public async Task<ExecutionResult> RunAsync(AgentDefinition agent, string input,
         string? sessionId = null, CancellationToken cancellationToken = default)
@@ -33,6 +41,7 @@ public sealed class AgentRuntime(IModelProvider provider, ToolRegistry tools,
         timeout.CancelAfter(agent.Timeout < (agent.Budget.MaxDuration ?? TimeSpan.MaxValue)
             ? agent.Timeout : agent.Budget.MaxDuration!.Value);
         var ct = timeout.Token;
+        Executions.Add(1, new("agent.id", agent.Id));
         var scope = $"{sessionId ?? id}:{agent.Id}";
         var history = memory is null ? [] : (await memory.LoadAsync(scope, ct)).TakeLast(50).ToList();
         history.Add(new(MessageRole.System, agent.Instructions));
@@ -48,7 +57,8 @@ public sealed class AgentRuntime(IModelProvider provider, ToolRegistry tools,
                 var descriptors = tools.Describe(agent.AllowedTools);
                 EnsureCapabilities(provider, descriptors);
                 using var modelActivity = ActivitySource.StartActivity("model.complete");
-                var response = await provider.CompleteAsync(new(agent.Model, history, descriptors), ct);
+                var response = await CompleteWithRetryAsync(new(agent.Model, history, descriptors), ct);
+                ModelCalls.Add(1, new("provider", provider.Name), new("model", agent.Model));
                 inputUnits += response.Usage.InputUnits ?? 0; outputUnits += response.Usage.OutputUnits ?? 0;
                 if (agent.Budget.MaxInputUnits is long mi && inputUnits > mi ||
                     agent.Budget.MaxOutputUnits is long mo && outputUnits > mo)
@@ -66,6 +76,7 @@ public sealed class AgentRuntime(IModelProvider provider, ToolRegistry tools,
                     if (!agent.AllowedTools.Contains(call.Name))
                         return Result(FinishReason.Failed, null, $"Tool '{call.Name}' is not authorized.");
                     var tool = tools.Get(call.Name);
+                    ToolCalls.Add(1, new("tool", call.Name), new("agent.id", agent.Id));
                     if (tool.Descriptor.Risk is ToolRisk.Mutating or ToolRisk.Critical)
                     {
                         if (approval is null) return Result(FinishReason.Failed, null, "Approval provider is required.");
@@ -89,15 +100,70 @@ public sealed class AgentRuntime(IModelProvider provider, ToolRegistry tools,
 
         ExecutionResult Result(FinishReason reason, string? output, string? error) =>
             new(id, reason, output, new(modelCalls, toolCalls, iterations, inputUnits, outputUnits),
-                history, started.Elapsed, error);
+                history, started.Elapsed, error,
+                [new("agent", agent.Id, modelCalls, inputUnits, outputUnits),
+                 new("model", agent.Model, modelCalls, inputUnits, outputUnits),
+                 .. agent.AllowedTools.Select(name => new UsageEntry("tool", name, history.Count(m => m.Role == MessageRole.Tool && m.Name == name)))]);
         Task PersistAsync() => memory?.SaveAsync(scope, history.TakeLast(50).ToArray(), TimeSpan.FromHours(1), ct)
             ?? Task.CompletedTask;
+    }
+
+    private async Task<ModelResponse> CompleteWithRetryAsync(ModelRequest request, CancellationToken ct)
+    {
+        var options = retryOptions ?? new();
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await provider.CompleteAsync(request, ct); }
+            catch (HttpRequestException) when (attempt < options.MaxAttempts)
+            {
+                Retries.Add(1, new("provider", provider.Name));
+                var baseDelay = options.BaseDelay ?? TimeSpan.FromMilliseconds(20);
+                var delay = TimeSpan.FromMilliseconds(baseDelay.TotalMilliseconds * Math.Pow(2, attempt - 1));
+                await Task.Delay(delay, ct);
+            }
+        }
     }
 
     private static void EnsureCapabilities(IModelProvider provider, IReadOnlyList<ToolDescriptor> tools)
     {
         if (tools.Count > 0 && !provider.Capabilities.HasFlag(ModelCapabilities.ToolCalling))
             throw new NotSupportedException($"Provider '{provider.Name}' does not support tool calling.");
+    }
+}
+
+public sealed class StructuredOutputProcessor(IModelProvider provider)
+{
+    public async Task<StructuredOutputResult<T>> ExecuteAsync<T>(
+        ModelRequest request,
+        Func<T, bool>? validate = null,
+        int maxRepairs = 1,
+        JsonSerializerOptions? serializerOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.OutputSchema is null) throw new ArgumentException("An output schema is required.", nameof(request));
+        if (!provider.Capabilities.HasFlag(ModelCapabilities.StructuredOutput))
+            throw new NotSupportedException($"Provider '{provider.Name}' does not support structured output.");
+        if (maxRepairs < 0) throw new ArgumentOutOfRangeException(nameof(maxRepairs));
+        var messages = request.Messages.ToList();
+        Exception? lastError = null;
+        for (var repair = 0; repair <= maxRepairs; repair++)
+        {
+            var response = await provider.CompleteAsync(request with { Messages = messages }, cancellationToken);
+            try
+            {
+                var value = JsonSerializer.Deserialize<T>(response.Content ?? "", serializerOptions)
+                    ?? throw new JsonException("Structured output was null.");
+                if (validate is not null && !validate(value)) throw new JsonException("Structured output failed validation.");
+                return new(value, repair);
+            }
+            catch (JsonException error)
+            {
+                lastError = error;
+                if (repair == maxRepairs) break;
+                messages.Add(new(MessageRole.User, "Return valid JSON matching the supplied schema. This is the final repair request."));
+            }
+        }
+        throw new JsonException($"Structured output remained invalid after {maxRepairs} repair attempt(s).", lastError);
     }
 }
 

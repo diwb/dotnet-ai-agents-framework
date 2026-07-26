@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'AgentFramework.Evaluations'">
+    <Compile Remove="Program.cs" />
+  </ItemGroup>
+</Project>

@@ -124,8 +124,12 @@ public sealed record AgentDefinition
 }
 
 public sealed record ExecutionUsage(int ModelCalls, int ToolCalls, int Iterations, long? InputUnits, long? OutputUnits);
+public sealed record UsageEntry(string Kind, string Name, int Calls, long? InputUnits = null, long? OutputUnits = null);
 public sealed record ExecutionResult(string ExecutionId, FinishReason FinishReason, string? Output,
-    ExecutionUsage Usage, IReadOnlyList<AgentMessage> History, TimeSpan Duration, string? Error = null);
+    ExecutionUsage Usage, IReadOnlyList<AgentMessage> History, TimeSpan Duration, string? Error = null,
+    IReadOnlyList<UsageEntry>? Breakdown = null);
+
+public sealed record StructuredOutputResult<T>(T Value, int RepairAttempts);
 
 public interface IMemoryStore
 {
