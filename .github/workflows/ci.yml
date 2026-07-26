@@ -20,7 +20,7 @@ jobs:
       - run: dotnet run --project tools/AgentFramework.Evaluations -c Release --no-build
       - run: dotnet run --project samples/AgentFramework.Samples.Console -c Release --no-build -- quickstart
       - run: dotnet pack -c Release --no-build -o artifacts/packages
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
           path: artifacts/packages/*
