@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <Compile Remove="Program.cs" />
+    <None Update="dataset-v2.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="baseline.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
