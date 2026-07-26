@@ -18,7 +18,7 @@ jobs:
       - run: dotnet run --project tools/AgentFramework.Evaluations -c Release --no-build
       - run: dotnet run --project samples/AgentFramework.Samples.OpenAI -c Release --no-build -- --validate
       - run: dotnet pack -c Release --no-build -o artifacts/packages
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             artifacts/packages/*.nupkg
